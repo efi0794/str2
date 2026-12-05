@@ -147,14 +147,15 @@ export async function importCandidatesIntoOracle(db, candidates, userId = 1) {
   let resources = 0;
   let skipped = 0;
   for (const candidate of candidates) {
+    // 課題要件に合わせ、参照系SELECTはVIEWから行う。
     const game = await db.execute(
-      "SELECT game_id FROM games WHERE game_code = :code",
+      "SELECT game_id FROM v_games_catalog WHERE game_code = :code",
       { code: candidate.gameCode }
     );
     if (!game.rows.length) { skipped++; continue; }
     const gameId = game.rows[0].GAME_ID;
     if (candidate.kind === "resource") {
-      // HoYoLAB側で上限が変わった場合にも対応
+      // 書き込みは実表へ行う。HoYoLAB側で上限が変わった場合にも対応。
       await db.execute("UPDATE games SET resource_max = :maximum WHERE game_id = :gameId", {
         maximum: candidate.maxAmount, gameId
       });
@@ -167,8 +168,8 @@ export async function importCandidatesIntoOracle(db, candidates, userId = 1) {
       continue;
     }
     const task = await db.execute(
-      "SELECT task_id, target_count FROM daily_tasks " +
-      "WHERE game_id = :gameId AND title = :title AND is_active = 1 " +
+      "SELECT task_id, target_count FROM v_active_task_catalog " +
+      "WHERE game_id = :gameId AND title = :title " +
       "ORDER BY task_id FETCH FIRST 1 ROW ONLY",
       { gameId, title: candidate.title }
     );
@@ -179,7 +180,7 @@ export async function importCandidatesIntoOracle(db, candidates, userId = 1) {
     const taskId = task.rows[0].TASK_ID;
     await db.execute(
       "MERGE INTO task_records r USING " +
-      "(SELECT :userId AS user_id, :taskId AS task_id, TRUNC(SYSDATE) AS record_date FROM dual) x " +
+      "(SELECT :userId AS user_id, :taskId AS task_id, TRUNC(db_now) AS record_date FROM v_app_clock) x " +
       "ON (r.user_id = x.user_id AND r.task_id = x.task_id AND r.record_date = x.record_date) " +
       "WHEN MATCHED THEN UPDATE SET r.progress = :updateProgress, r.note = :updateNote, r.updated_at = SYSTIMESTAMP " +
       "WHEN NOT MATCHED THEN INSERT (user_id, task_id, record_date, progress, note) " +
