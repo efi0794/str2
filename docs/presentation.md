@@ -1,71 +1,194 @@
-# STR2 — 発表手順と動作確認表
+# STR2 — 15〜20分 発表手順
 
 ## 発表前チェック
-- HoYoLABも実演する場合は、学校のネットワークと認証情報の有効性を事前確認する。
-- Oracleサービスが起動している。
-- 今回追加した `sql/06_stamina_history.sql` を初回実行済み（既存DBでは01〜03の再実行は不要）。
-- SQL DeveloperのSTR2用接続で、01→02→03を初回実行済み。
-- .env に同じOracleユーザーと接続先を設定。
-- npm install → npm run check → npm start が成功。
-- ブラウザで http://127.0.0.1:3000 を表示。
-- http://127.0.0.1:3000/api/health で ok: true が返る。
-- SQL Developerで sql/04_verify.sql をF5実行して9 VIEWを表示できる。
 
-## 発表トーク例 (4〜6分)
-1. 「strで作った3ゲーム管理画面を土台に、学校のOracle Databaseでデータを管理するstr2を作りました。」
-2. 「5つのテーブルを作成し、タスク実績とゲーム情報を外部キーで紐づけました。E-R図はこちらです。」
-3. 「6つのVIEWではJOIN・LEFT JOIN・集計・分析関数を使い、Web側からはVIEWをSELECTしています。」
-4. 「スタミナ使用時間の統計では、24時間の時間帯別の記録と、日別推移、使用履歴を確認できます。」
-5. 「実際に使用した日時と量を登録し、集計結果が変わることを確認します。」
-6. 「使用履歴を削除すると、統計からも消えることを確認します。」
-7. 「タスクを追加します。INSERTでOracleの実表へ保存されました。」
-8. 「タスクの名前と目標値を変更します。UPDATEした直後に画面へ反映します。」
-9. 「今日の達成値を登録し、更新します。VIEWの計算によりゲームの完了率が変化します。」
-10. 「今日の実績だけ削除し、その後タスク本体を削除します。OracleのDELETEです。」
-11. 「SQL DeveloperでVIEWと実表を確認して、Web操作がDBに反映されたことを示します。」
-9. 「HoYoLABからもゲームのステータスを自動取得できます。画面にはOracleの手動記録とは区別して表示し、必要な数値だけ取り込めます。」
+- Oracle Database 23ai Free / FREEPDB1 が起動している。
+- `sql/01_schema.sql` → `02_seed.sql` → `03_views.sql` → `06_stamina_history.sql` → `07_assignment_views.sql` を実行済み。
+- SEQUENCE / TRIGGER / SYNONYMも実演する場合は `08_oracle_advanced_objects.sql` を実行済み。
+- `.env` にOracle接続情報を設定済み。
+- `npm install` → `npm run check` → `npm start` が成功。
+- `http://127.0.0.1:3000` が開く。
+- `sql/04_verify.sql` でVIEW・TABLE・追加オブジェクトを確認できる。
 
-## CRUD実演テストケース
+---
 
-| No | 操作 | 期待結果 |
-|---|---|---|
-| 1 | 初期表示 | 3ゲーム、9タスク、6 VIEWから集計可能 |
-| 2 | タスク「授業デモ」を目標1で登録 | 件数が1増え、DAILY_TASKSに行が追加される |
-| 3 | タスクを「授業デモ2」に編集 | タスク名が変わり実表にも反映 |
-| 4 | 実績0を登録 | 未完了のまま実績が1件登録 |
-| 5 | 実績1に更新 | 完了表示・完了率が更新 |
-| 6 | 今日の実績のみ削除 | 未記録に戻る、タスクは残る |
-| 7 | タスクを削除 | タスク一覧から消える、関連する実績も削除 |
-| 8 | リソース現在値を保存 | V_LATEST_RESOURCESの表示が変わる |
+# 発表構成（目安17分）
 
-実測スクリーンショット・SQL Developerの出力は、学校PCで実行してから貼り付けること。ここには架空の成功結果は書かない。
+## 1. タイトル（0:30）
 
-## SQLによるVIEW確認
-sql/04_verify.sql を実行すると、定義した6 VIEW・5実表と最近の記録を確認できる。VIEWの定義SQLは sql/03_views.sql を提示する。
+「今回作成したのはSTR2 Oracle Editionです。原神・崩壊：スターレイル・ゼンレスゾーンゼロの日課やスタミナ情報を、Oracle DatabaseとWebアプリを接続して管理するシステムです。」
 
-## 発表で聞かれそうな質問
-Q. なぜOracle VIEWを使ったのか？
-A. テーブル結合・完了判定・集計処理をDB側にまとめ、アプリのSQLを単純にするためです。
+## 2. 背景・目的（1:00）
 
-Q. なぜ日付とユーザーが固定か？
-A. 課題の目的であるOracle接続・CRUD・VIEWへ集中するため、学校PCでの単一ユーザー発表に絞りました。
+「複数ゲームを遊んでいると、ゲームごとに日課やスタミナを確認する必要があります。そこで、3ゲームの状態を1画面で管理しながら、Oracle DatabaseのCRUD、VIEW、JOIN、集計処理を実際のWebアプリで学ぶことを目的にしました。」
 
-Q. HoYoLAB自動取得はどうなったか？
-A. 追加しました。外部サービスの取得に失敗しても、Oracle側のCRUD機能は単独で実演できます。
+## 3. 5W2H（1:00）
 
-## HoYoLABデモの注意
-- 外部APIの仕様変更、期限切れ、学校ネットワークの接続制限で失敗する場合があります。
-- 未取得を完了・未完了と決めつけず、取得できたものだけ表示・取り込みます。
-- Oracleへの保存は明示的な操作で、当日の手動実績を上書きする可能性を説明します。
+- Who: 複数のHoYoverseゲームを遊ぶユーザー
+- What: 日課・スタミナ・使用履歴を一元管理
+- When: 毎日のゲーム開始前後
+- Where: 学校PCのWebブラウザ
+- Why: 確認漏れを減らし、DB学習を実アプリに結びつける
+- How: HTML/CSS/JavaScript + Node.js/Express + Oracle Database
+- How much: 学校のローカル環境で追加費用なし
 
-## スタミナ履歴の実演テスト
+## 4. 使用技術（1:00）
 
-| 操作 | 結果 |
-|---|---|
-| スタミナ使用を1件、時刻・量つきで手動登録 | `STAMINA_USE_LOGS`に `MANUAL` の行が入る |
-| ゲームと30日で絞り込み | 時間帯グラフ、日別推移、履歴が対象ゲームに切り替わる |
-| 手動の1件を削除 | 履歴から消え、集計値から除外される |
-| HoYoLABの有効なリソース残量を2回以上取得 | `HOYO_RESOURCE_SNAPSHOTS`に重複せず記録される |
-| 2回目の残量が低かった場合 | 減少差分が `ESTIMATED` として自動記録される |
+「画面はHTML・CSS・JavaScript、サーバーはNode.jsとExpress、Oracle接続はnode-oracledb Thin modeを使っています。DBはOracle Database 23ai Free、接続先はFREEPDB1です。HoYoLAB連携は追加機能で、Oracle機能とは独立しています。」
 
-**推定の注意:** スタミナ使用時刻はHoYoLABから直接取得できず、観測間の減少からの推定です。自然回復・観測間隔による誤差があるため、正確な時刻を表示したと説明しないでください。
+## 5. システム構成図（1:30）
+
+「ブラウザからHTTPでExpressへアクセスし、Expressからnode-oracledbを通してOracleへ接続します。SELECTはVIEWを参照し、INSERT・UPDATE・DELETEは実表へ行います。HoYoLABは外部サービスなので、失敗してもOracleのCRUD機能は利用できます。」
+
+## 6. E-R図（1:30）
+
+「USERSとGAMESを基点に、DAILY_TASKS、TASK_RECORDS、RESOURCE_LOGS、STAMINA_USE_LOGS、HOYO_RESOURCE_SNAPSHOTSを外部キーで関連付けています。タスクを削除した場合はTASK_RECORDSをON DELETE CASCADEで削除します。」
+
+## 7. テーブル定義（1:00）
+
+代表例としてDAILY_TASKSとTASK_RECORDSを説明する。
+
+- DAILY_TASKS: TASK_IDが主キー、GAME_IDが外部キー、TITLE、TARGET_COUNTなどを保持
+- TASK_RECORDS: USER_IDとTASK_IDを外部キーで持ち、日付・進捗・メモを記録
+- UNIQUE / CHECK / NOT NULL制約で不正な値を防ぐ
+
+コアは7実表。`08_oracle_advanced_objects.sql`を実行すると監査用APP_AUDIT_LOGSが追加され、8実表になる。
+
+## 8. VIEW設計（1:00）
+
+「課題条件は5VIEW以上ですが、STR2ではコア16 VIEWを作成しています。03で6 VIEW、06で3 VIEW、07で7 VIEWです。追加課題SQLを適用するとV_AUDIT_LOGも追加され17 VIEWになります。」
+
+主なVIEW:
+
+- V_DAILY_TASK_STATUS: 今日のタスク状態
+- V_GAME_PROGRESS: ゲーム別完了率
+- V_LATEST_RESOURCES: 最新リソース
+- V_STAMINA_USE_HISTORY: スタミナ使用履歴
+- V_RESOURCE_OBSERVATION_HISTORY: 手動・HoYoLAB観測の統合履歴
+
+## 9. SQL解説① LEFT JOIN + NVL + CASE（1:30）
+
+```sql
+SELECT ...
+       NVL(r.progress, 0) AS progress,
+       CASE WHEN NVL(r.progress, 0) >= t.target_count
+            THEN 1 ELSE 0 END AS is_done
+FROM users u
+CROSS JOIN games g
+JOIN daily_tasks t ON t.game_id = g.game_id
+LEFT JOIN task_records r
+  ON r.user_id = u.user_id
+ AND r.task_id = t.task_id
+ AND r.record_date = TRUNC(SYSDATE);
+```
+
+説明:
+
+「今日の実績がまだ登録されていないタスクも表示するためLEFT JOINを使っています。実績がない場合はNULLになるのでNVLで0にし、CASEで目標値以上なら完了と判定しています。」
+
+## 10. SQL解説② GROUP BY + 集計（1:30）
+
+```sql
+COUNT(s.task_id) AS total_count,
+NVL(SUM(s.is_done), 0) AS done_count,
+CASE WHEN COUNT(s.task_id) = 0 THEN 0
+     ELSE ROUND(100 * NVL(SUM(s.is_done), 0)
+                / COUNT(s.task_id), 1)
+END AS percent_done
+```
+
+説明:
+
+「ゲームごとにGROUP BYし、COUNTで全タスク数、SUMで完了数を計算します。最後にROUNDして進捗率を出しています。計算をVIEW側へ集約しているため、JavaScript側は結果を表示するだけです。」
+
+## 11. SQL解説③ ROW_NUMBER（0:45）
+
+```sql
+ROW_NUMBER() OVER (
+  PARTITION BY user_id, game_id
+  ORDER BY measured_at DESC, resource_id DESC
+) AS rn
+```
+
+「ユーザー・ゲームごとに記録を新しい順で並べ、rn=1だけを取得することで最新のスタミナ残量を求めています。」
+
+## 12. CRUD実装（1:00）
+
+- CREATE: 新しいタスク・実績・リソースをINSERT
+- READ: VIEWをSELECT
+- UPDATE: タスク名・目標値・実績をUPDATE
+- DELETE: 今日の実績、タスク、履歴をDELETE
+
+「読み取りはVIEW、書き込みは実表」という役割分担に統一した。
+
+## 13. スタミナ統計・履歴（1:00）
+
+「使用日時と量を手動登録でき、時間帯別・日別に集計できます。HoYoLAB残量の前回値と最新値を比較し、減少した場合はESTIMATEDとして記録します。ただし自然回復があるため、正確な使用時刻や消費量とは限りません。」
+
+## 14. Oracle追加技術（1:00）
+
+`sql/08_oracle_advanced_objects.sql`:
+
+- SEQUENCE: `SEQ_APP_AUDIT_LOGS`
+- TRIGGER: `TRG_DAILY_TASKS_AUDIT`
+- SYNONYM: `SYN_DAILY_STATUS`
+- 文字列関数: `SUBSTR` / `NVL` / `UPPER` / `TRIM` / `TO_CHAR`
+
+「タスクを追加・更新・削除するとトリガーが自動で監査ログへ記録します。監査ログの主キーはSEQUENCEで採番します。」
+
+## 15. AI利用（0:45）
+
+「AIはSQL設計案、エラー調査、スタミナ履歴機能、課題要件確認に利用しました。AIの回答をそのまま提出結果とはせず、SQL Developer・Webアプリ・テストで自分で確認する方針にしています。INPUT / OUTPUTは別レポートに記録しています。」
+
+## 16. 実演（2:30〜3:30）
+
+1. Web画面を表示
+2. 「授業デモ」というタスクをINSERT
+3. 「授業デモ2」へUPDATE
+4. 今日の実績をINSERT
+5. 進捗をUPDATEし完了率の変化を確認
+6. 今日の実績をDELETE
+7. タスクをDELETE
+8. スタミナ使用履歴を1件登録し、統計へ反映
+9. 履歴を削除し統計から消えることを確認
+10. SQL Developerで`sql/04_verify.sql`を実行し、VIEWと実表へ反映されたことを確認
+
+## 17. まとめ（0:45）
+
+「STR2では、Oracle DatabaseとWebアプリを接続し、CRUDだけでなくVIEW、JOIN、CASE、NVL、GROUP BY、分析関数、SEQUENCE、TRIGGER、SYNONYMまで実際のシステムに組み込みました。複雑な参照処理をDB側へまとめることで、アプリ側を単純化できた点が学びになりました。」
+
+---
+
+# 発表で聞かれそうな質問
+
+### Q. なぜVIEWを使うのか？
+
+A. JOIN・完了判定・集計をOracle側にまとめることで、Webアプリ側のSQLを簡単にでき、同じロジックを再利用できるためです。
+
+### Q. なぜSELECTだけVIEWで、INSERT/UPDATE/DELETEは実表なのか？
+
+A. 課題方針に合わせ、複雑な参照ロジックはVIEWへまとめ、更新は対象となる実表を明確にして行う設計にしたためです。
+
+### Q. HoYoLABが止まったらアプリは動かない？
+
+A. OracleのCRUD機能は独立しているため動きます。HoYoLAB部分だけ取得エラーになります。
+
+### Q. 自動スタミナ履歴は正確？
+
+A. 正確な使用時刻ではありません。前回と最新の残量差を、減少を検知した時刻にESTIMATEDとして保存しています。
+
+### Q. TRIGGERは何のため？
+
+A. DAILY_TASKSの変更をアプリ側のコードに依存せずOracle側で自動記録するためです。
+
+---
+
+# 実機確認で必ず見せるもの
+
+- `npm run check` 成功
+- Web画面のCRUD
+- `sql/04_verify.sql`
+- VIEW数
+- TABLE数
+- SEQUENCE / TRIGGER / SYNONYM
+- `V_AUDIT_LOG` の変更履歴
