@@ -1,37 +1,51 @@
-# STR2 — 設計資料
+# STR2 — 設計資料（課題要件対応版）
 
-## 目的と技術選定
-既存strの「3ゲームの日課を1画面で見る」体験を残し、SQL学習課題のOracle Database連携・CRUD・VIEWを実装する。
-- 画面: HTML / CSS / JavaScript (既存strに近いダークUI)
-- Webサーバー: Node.js 20+ / Express
-- HoYoLAB取得: node-hoyolab (非公式ライブラリ、認証情報はローカル環境変数からのみ読み込み)
-- DBドライバー: node-oracledb Thin mode
-- DB: Oracle Database 12c以上 (学校の環境)
-- 配置: 学校PCのlocalhost (1人用デモ)
+## 1. 目的
 
-## システム構成図
+既存strの「3ゲームの日課を1画面で見る」体験を残しながら、Oracle Databaseの学習課題として次を実装する。
 
-~~~~mermaid
-flowchart TD
-    B[ブラウザ<br/>HTML/CSS/JavaScript]
-    E[Express Webサーバー<br/>127.0.0.1:3000]
-    D[node-oracledb<br/>SQLバインド変数]
-    O[(Oracle Database<br/>7実表 / 9 VIEW)]
-    B -->|HTTP / JSON| E
-    E --> D
-    D -->|SQL SELECT / INSERT / UPDATE / DELETE| O
-    O -->|結果行| D
-    H[HoYoLAB / 外部API] -->|最新ステータス| E
-~~~~
+- WebアプリとOracle Databaseを接続
+- Web画面からCRUD
+- 参照処理はOracle VIEWを中心にする
+- JOIN / NVL / CASE / GROUP BY / 集計関数 / 分析関数 / 文字列関数を利用
+- 5VIEW以上を作成
+- SEQUENCE / TRIGGER / SYNONYMも追加課題として実装
+- E-R図、テーブル定義、アーキテクチャ図、AI利用レポートを提出資料に含める
 
-- Oracleとは別にHoYoLABから取得した最新情報を画面に表示する。Cloudflareは使用しない。
-- HoYoLABは表示時・約10分おきに再取得し、サーバーで短時間キャッシュする。
-- SQLのJOIN、集計、CASE、NVL、ROW_NUMBERなどのロジックはVIEW側へ集約する。
-- ExpressはVIEWからSELECTし、登録・更新・削除だけ実表へSQLを発行する。
+## 2. 使用技術
 
-## E-R図
+| 区分 | 技術 |
+|---|---|
+| クライアント | HTML / CSS / JavaScript |
+| Webサーバー | Node.js / Express |
+| DBドライバー | node-oracledb Thin mode |
+| Database | Oracle Database 23ai Free / FREEPDB1 |
+| DB確認 | SQL*Plus / A5:SQL Mk-2 等 |
+| 外部データ | node-hoyolab（任意・非公式） |
+| 配置 | 学校PC localhost / 127.0.0.1:3000 |
 
-~~~~mermaid
+## 3. システム構成図
+
+```mermaid
+flowchart LR
+  U[利用者] --> B[Webブラウザ\nHTML / CSS / JavaScript]
+  B -->|HTTP / JSON| E[Node.js + Express\n127.0.0.1:3000]
+  E --> D[node-oracledb\nThin mode]
+  D -->|SELECT: VIEW| O[(Oracle Database 23ai Free\nFREEPDB1)]
+  D -->|INSERT / UPDATE / DELETE: 実表| O
+  H[HoYoLAB\n外部サービス] -->|最新状態| E
+```
+
+設計方針:
+
+- SELECTはOracle VIEWを参照する。
+- INSERT / UPDATE / DELETEは対象実表へ行う。
+- HoYoLABが利用できなくてもOracle CRUDは動作する。
+- 外部公開を前提にせず、localhostの単一ユーザー発表用とする。
+
+## 4. E-R図
+
+```mermaid
 erDiagram
     USERS ||--o{ TASK_RECORDS : records
     USERS ||--o{ RESOURCE_LOGS : saves
@@ -41,8 +55,9 @@ erDiagram
     GAMES ||--o{ RESOURCE_LOGS : measures
     GAMES ||--o{ STAMINA_USE_LOGS : spends
     GAMES ||--o{ HOYO_RESOURCE_SNAPSHOTS : observes
-    HOYO_RESOURCE_SNAPSHOTS |o--o| STAMINA_USE_LOGS : estimates
     DAILY_TASKS ||--o{ TASK_RECORDS : tracks
+    HOYO_RESOURCE_SNAPSHOTS |o--o| STAMINA_USE_LOGS : estimates
+
     USERS {
       NUMBER user_id PK
       VARCHAR2 display_name
@@ -87,6 +102,7 @@ erDiagram
       NUMBER current_amount
       NUMBER max_amount
       TIMESTAMP_TZ observed_at
+      VARCHAR2 observed_at_key UK
     }
     STAMINA_USE_LOGS {
       NUMBER use_id PK
@@ -98,44 +114,173 @@ erDiagram
       VARCHAR2 note
       NUMBER snapshot_id FK
     }
-~~~~
+```
 
-## テーブル定義書（抜粋）
+`sql/08_oracle_advanced_objects.sql`を実行すると、独立した監査用`APP_AUDIT_LOGS`も追加される。
 
-| テーブル | 主キー | 主なカラムと型 | 役割 |
+## 5. テーブル定義
+
+### USERS
+
+| 列 | 型 | 制約 | 用途 |
 |---|---|---|---|
-| USERS | USER_ID NUMBER(10) | DISPLAY_NAME VARCHAR2(80 CHAR) | ローカル発表ユーザー |
-| GAMES | GAME_ID NUMBER(10) | GAME_CODE VARCHAR2(20 CHAR), GAME_NAME VARCHAR2(80 CHAR), ACCENT VARCHAR2(10 CHAR), RESOURCE_LABEL VARCHAR2(30 CHAR), RESOURCE_MAX NUMBER(8) | ゲームマスタ |
-| DAILY_TASKS | TASK_ID NUMBER IDENTITY | GAME_ID NUMBER FK, TITLE VARCHAR2(80 CHAR), TARGET_COUNT NUMBER(8), SORT_ORDER NUMBER(5), IS_ACTIVE NUMBER(1) | タスクマスタ |
-| TASK_RECORDS | RECORD_ID NUMBER IDENTITY | USER_ID NUMBER FK, TASK_ID NUMBER FK, RECORD_DATE DATE, PROGRESS NUMBER(8), NOTE VARCHAR2(200 CHAR), UPDATED_AT TIMESTAMP | 今日のタスク実績 |
-| RESOURCE_LOGS | RESOURCE_ID NUMBER IDENTITY | USER_ID NUMBER FK, GAME_ID NUMBER FK, CURRENT_AMOUNT NUMBER(8), MAX_AMOUNT NUMBER(8), MEASURED_AT TIMESTAMP | スタミナ等の推移 |
-| HOYO_RESOURCE_SNAPSHOTS | SNAPSHOT_ID NUMBER IDENTITY | USER_ID NUMBER FK, GAME_ID NUMBER FK, CURRENT_AMOUNT NUMBER(8), MAX_AMOUNT NUMBER(8), OBSERVED_AT TIMESTAMP WITH TIME ZONE | HoYoLABの自動取得時点の残量（重複防止） |
-| STAMINA_USE_LOGS | USE_ID NUMBER IDENTITY | USER_ID NUMBER FK, GAME_ID NUMBER FK, AMOUNT NUMBER(8), USED_AT TIMESTAMP WITH TIME ZONE, SOURCE VARCHAR2(12), NOTE VARCHAR2(200), SNAPSHOT_ID FK | 手動の正確な時刻／観測差分の推定履歴 |
+| USER_ID | NUMBER(10) | PK | ユーザーID |
+| DISPLAY_NAME | VARCHAR2(80 CHAR) | NOT NULL | 表示名 |
 
-追加制約: TASK_RECORDS は (USER_ID, TASK_ID, RECORD_DATE) の組合せをUNIQUEにし、同じ日の二重登録を防止。RECORD_DATEは日付の0時を保存。TASK_RECORDS→DAILY_TASKSには ON DELETE CASCADE。RESOURCE_LOGSは現在値が最大値以下となるCHECK制約付き。詳細なDEFAULT・制約・索引は sql/01_schema.sql が正式定義。
+### GAMES
 
-## VIEW定義の用途
-
-| VIEW | 使用技術 | 用途 |
-|---|---|---|
-| V_TASK_CATALOG | INNER JOIN | ゲーム名付きタスク一覧 |
-| V_DAILY_TASK_STATUS | CROSS JOIN / LEFT JOIN / NVL / CASE | 未記録を含めた今日のタスク状況 |
-| V_GAME_PROGRESS | GROUP BY / COUNT / SUM / ROUND | ゲーム別の進捗・完了率 |
-| V_UNFINISHED_TASKS | WHERE 条件付きVIEW | 未達成の抽出 |
-| V_COMPLETED_TASKS | WHERE 条件付きVIEW | 完了したものの抽出 |
-| V_LATEST_RESOURCES | ROW_NUMBER分析関数 | ゲーム別最新のリソース値 |
-| V_STAMINA_USE_HISTORY | JOIN / TO_CHAR / AT TIME ZONE | 使用履歴と日本時間帯 |
-| V_STAMINA_HOURLY_STATS | GROUP BY / SUM / COUNT | 24時間の使用時間帯別統計 |
-| V_STAMINA_DAILY_STATS | GROUP BY / TRUNC | 日付別の統計 |
-
-Web画面では V_GAME_PROGRESS・V_DAILY_TASK_STATUS・V_LATEST_RESOURCES を参照する。
-その他の3 VIEWは sql/04_verify.sql で確認できる。
-
-## CRUDとエンドポイント
-
-| HTTP | API | SQL種別 | 対象 |
+| 列 | 型 | 制約 | 用途 |
 |---|---|---|---|
-| GET | /api/dashboard | SELECT | 3つのVIEW |
+| GAME_ID | NUMBER(10) | PK | ゲームID |
+| GAME_CODE | VARCHAR2(20 CHAR) | UNIQUE / NOT NULL | hsr / genshin / zzz |
+| GAME_NAME | VARCHAR2(80 CHAR) | NOT NULL | ゲーム名 |
+| ACCENT | VARCHAR2(10 CHAR) | NOT NULL | UI表示用 |
+| RESOURCE_LABEL | VARCHAR2(30 CHAR) | NOT NULL | 開拓力等の名称 |
+| RESOURCE_MAX | NUMBER(8) | CHECK > 0 | 最大値 |
+
+### DAILY_TASKS
+
+| 列 | 型 | 制約 | 用途 |
+|---|---|---|---|
+| TASK_ID | NUMBER IDENTITY | PK | タスクID |
+| GAME_ID | NUMBER(10) | FK / NOT NULL | GAMES |
+| TITLE | VARCHAR2(80 CHAR) | NOT NULL | タスク名 |
+| TARGET_COUNT | NUMBER(8) | CHECK > 0 | 目標値 |
+| SORT_ORDER | NUMBER(5) | DEFAULT 100 | 表示順 |
+| IS_ACTIVE | NUMBER(1) | CHECK 0/1 | 有効状態 |
+
+### TASK_RECORDS
+
+| 列 | 型 | 制約 | 用途 |
+|---|---|---|---|
+| RECORD_ID | NUMBER IDENTITY | PK | 実績ID |
+| USER_ID | NUMBER(10) | FK / NOT NULL | USERS |
+| TASK_ID | NUMBER | FK / ON DELETE CASCADE | DAILY_TASKS |
+| RECORD_DATE | DATE | NOT NULL / 日付のみ | 対象日 |
+| PROGRESS | NUMBER(8) | CHECK >= 0 | 達成値 |
+| NOTE | VARCHAR2(200 CHAR) |  | メモ |
+| UPDATED_AT | TIMESTAMP | DEFAULT SYSTIMESTAMP | 更新時刻 |
+
+`USER_ID + TASK_ID + RECORD_DATE`はUNIQUE。
+
+### RESOURCE_LOGS
+
+現在のスタミナ等を手動保存する表。`CURRENT_AMOUNT <= MAX_AMOUNT`のCHECK制約を持つ。
+
+### HOYO_RESOURCE_SNAPSHOTS
+
+HoYoLAB取得時点の残量を保存する。`OBSERVED_AT_KEY`で同一観測の重複を防止する。
+
+### STAMINA_USE_LOGS
+
+- `MANUAL`: 実際に使用した日時・量を手動登録
+- `ESTIMATED`: 観測間の残量低下から推定
+
+推定は実際の使用時刻ではなく「減少を検知した時刻」。
+
+### APP_AUDIT_LOGS（追加課題）
+
+`sql/08_oracle_advanced_objects.sql`で追加。DAILY_TASKSのINSERT / UPDATE / DELETEをTRIGGERが自動保存する。
+
+## 6. VIEW一覧
+
+### 基本6 VIEW（03_views.sql）
+
+1. V_TASK_CATALOG
+2. V_DAILY_TASK_STATUS
+3. V_GAME_PROGRESS
+4. V_UNFINISHED_TASKS
+5. V_COMPLETED_TASKS
+6. V_LATEST_RESOURCES
+
+### スタミナ3 VIEW（06_stamina_history.sql）
+
+7. V_STAMINA_USE_HISTORY
+8. V_STAMINA_HOURLY_STATS
+9. V_STAMINA_DAILY_STATS
+
+### 課題要件対応7 VIEW（07_assignment_views.sql）
+
+10. V_GAMES_CATALOG
+11. V_ACTIVE_TASK_CATALOG
+12. V_APP_CLOCK
+13. V_RESOURCE_LOG_HISTORY
+14. V_HOYO_SNAPSHOT_HISTORY
+15. V_LATEST_HOYO_SNAPSHOT
+16. V_RESOURCE_OBSERVATION_HISTORY
+
+### 追加課題VIEW（08）
+
+17. V_AUDIT_LOG
+
+コア機能だけで16 VIEW。08まで適用すると17 VIEW。
+
+## 7. SQL解説① LEFT JOIN + NVL + CASE
+
+`V_DAILY_TASK_STATUS`では、実績が未登録のタスクも表示する必要がある。
+
+```sql
+LEFT JOIN task_records r
+  ON r.user_id = u.user_id
+ AND r.task_id = t.task_id
+ AND r.record_date = TRUNC(SYSDATE)
+```
+
+LEFT JOINによりTASK_RECORDSがない場合でもタスクを残す。
+
+```sql
+NVL(r.progress, 0) AS progress,
+CASE WHEN NVL(r.progress, 0) >= t.target_count
+     THEN 1 ELSE 0 END AS is_done
+```
+
+NULLを0へ変換し、目標値以上なら完了と判定する。
+
+## 8. SQL解説② GROUP BY + COUNT + SUM
+
+`V_GAME_PROGRESS`ではゲーム単位に集計する。
+
+```sql
+COUNT(s.task_id) AS total_count,
+NVL(SUM(s.is_done), 0) AS done_count,
+CASE WHEN COUNT(s.task_id) = 0 THEN 0
+     ELSE ROUND(100 * NVL(SUM(s.is_done), 0)
+                / COUNT(s.task_id), 1)
+END AS percent_done
+```
+
+これにより「全タスク数」「完了数」「完了率」をDB側で計算できる。
+
+## 9. SQL解説③ ROW_NUMBER
+
+`V_LATEST_RESOURCES`と`V_LATEST_HOYO_SNAPSHOT`で分析関数を使う。
+
+```sql
+ROW_NUMBER() OVER (
+  PARTITION BY user_id, game_id
+  ORDER BY measured_at DESC, resource_id DESC
+) AS rn
+```
+
+ユーザー・ゲームごとに最新順で番号を付け、`rn = 1`だけを最新値として取得する。
+
+## 10. 追加Oracle技術
+
+`sql/08_oracle_advanced_objects.sql`:
+
+- SEQUENCE: `SEQ_APP_AUDIT_LOGS`
+- TRIGGER: `TRG_DAILY_TASKS_AUDIT`
+- SYNONYM: `SYN_DAILY_STATUS`
+- VIEW: `V_AUDIT_LOG`
+- 文字列関数: `SUBSTR` / `UPPER` / `TRIM` / `TO_CHAR`
+
+TRIGGERはDAILY_TASKSの変更を自動監査し、主キーはSEQUENCEで採番する。Webアプリ本体はこの追加機能に依存しないため、追加権限がない環境でもコア機能への影響を避けている。
+
+## 11. CRUDとAPI
+
+| HTTP | API | SQL | 対象 |
+|---|---|---|---|
+| GET | /api/dashboard | SELECT | VIEW |
 | POST | /api/tasks | INSERT | DAILY_TASKS |
 | PUT | /api/tasks/:taskId | UPDATE | DAILY_TASKS |
 | DELETE | /api/tasks/:taskId | DELETE | DAILY_TASKS |
@@ -143,35 +288,17 @@ Web画面では V_GAME_PROGRESS・V_DAILY_TASK_STATUS・V_LATEST_RESOURCES を�
 | PUT | /api/records/:taskId | UPDATE | TASK_RECORDS |
 | DELETE | /api/records/:taskId | DELETE | TASK_RECORDS |
 | POST | /api/resources | INSERT | RESOURCE_LOGS |
-| GET | /api/hoyo/status | 外部API取得 | Oracleを書き換えずに最新ステータスを返す |
-| POST | /api/hoyo/sync | MERGE / INSERT / UPDATE | 取得に成功した数値を実表へ取り込む |
-| POST | /api/stamina/observe | SELECT / INSERT | HoYoLAB最新観測値の履歴保存・減少時の推定記録 |
-| GET | /api/stamina/analytics | SELECT / GROUP BY | 期間別・ゲーム別の統計と履歴 |
-| POST | /api/stamina/use | INSERT | 使用時刻・量の手動記録 |
-| DELETE | /api/stamina/use/:id | DELETE | 使用履歴を個別削除 |
-| DELETE | /api/resources/:id | DELETE | Oracle側の残量履歴を個別削除 |
+| GET | /api/stamina/analytics | SELECT | VIEW |
+| POST | /api/stamina/use | INSERT | STAMINA_USE_LOGS |
+| DELETE | /api/stamina/use/:id | DELETE | STAMINA_USE_LOGS |
 
-SQL値はバインド変数で渡し、文字列連結SQLを避ける。更新系はデータベースCOMMIT後に結果を返す。
+SQL値はバインド変数で渡す。
 
-## 今回の制約
-- 発表用のため、ログインはなくユーザーID=1に固定。
-- Oracleが起動していないPCではバックエンドのAPIが動作しない。
-- HoYoLABの自動取得・取得データのOracle取り込みは実装。Discord通知はなし。
-- 最新ステータスはデータベースの SYSDATE を基準に当日表示する。
-- 一般公開や他人への利用提供には別途認証・アクセス権限の実装が必要。
+## 12. 安全性と制約
 
-## HoYoLAB自動取得の方針
-- CookieとUIDはローカルの.envにのみ設定し、OracleやブラウザへCookieそのものは渡さない。
-- Oracleへの転記は明示的な操作時のみ。手動実績を上書きする場合があることを確認ダイアログで通知する。
-- 不明なAPI値を0として記録しない。ゲーム名・タスク名・目標値が一致しないデータは取り込まない。
-- サーバーの5分キャッシュ、強制再取得の最低1分間隔でリクエストを減らす。
-- HoYoLABが使えない場合もOracleのCRUDデモは利用できる。
-
-## スタミナ観測・統計の仕様
-- 追加SQLは `sql/06_stamina_history.sql`。**既存のテーブルやVIEWは破棄しない**。
-- HoYoLABの取得の後、ブラウザが `/api/stamina/observe` を呼び、最後に取得した有効な残量と日時をスナップショット表へ保存する。キャッシュとUNIQUE制約により同一取得時刻の重複を回避。
-- 前回と最新の最大値が同じで、最新の残量が下がったときだけその差分を推定使用記録として保存する。消費日時は分からないため使用時刻ではなく**検知時刻**として記録する。
-- 消費統計は手動と推定を区分し、JSTの時刻で時間帯別・日別に計算する。
-- 使用履歴を削除しても観測スナップショットは残す。これにより元の取得情報による同一推定履歴の復活を防ぐ。
-- 推定ログと手動ログの合計量は厳密なゲーム内消費量ではない（自然回復・両方の記録の重複のため）。比較指標として表示する。
-- 自動観測はNode.jsサーバーが起動し、ブラウザが取得を行う間だけ有効。常時バックグラウンド追跡ではない。
+- 学校PC localhost専用。
+- 外部公開はしない。
+- `.env`はGit管理しない。
+- HoYoLAB Cookieはローカル環境変数のみ。
+- 自動観測値を正確な使用時刻として扱わない。
+- 追加Oracleオブジェクトに必要な権限がなければ、先生・DB管理者へ確認する。
