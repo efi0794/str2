@@ -122,13 +122,13 @@ app.post("/api/hoyo/sync", dbRoute(async (_req, res, db) => {
 }));
 
 app.get("/api/health", dbRoute(async (_req, res, db) => {
-  const result = await db.execute("SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD HH24:MI:SS') AS DB_TIME FROM dual");
+  const result = await db.execute("SELECT db_time FROM v_app_clock");
   res.json({ ok: true, dbTime: result.rows[0].DB_TIME, database: "Oracle" });
 }));
 
 app.get("/api/dashboard", dbRoute(async (_req, res, db) => {
-  // 1つのOracle接続ではDB操作を順番に実行し、並列利用を避ける。
-  const date = await db.execute("SELECT TO_CHAR(TRUNC(SYSDATE), 'YYYY-MM-DD') AS TODAY FROM dual");
+  // 課題要件に合わせ、参照系SELECTはOracle VIEWから行う。
+  const date = await db.execute("SELECT today FROM v_app_clock");
   const games = await db.execute("SELECT * FROM v_game_progress WHERE user_id = :userId ORDER BY game_id", { userId: USER_ID });
   const tasks = await db.execute("SELECT * FROM v_daily_task_status WHERE user_id = :userId ORDER BY game_id, sort_order, task_id", { userId: USER_ID });
   const resources = await db.execute("SELECT * FROM v_latest_resources WHERE user_id = :userId ORDER BY game_id", { userId: USER_ID });
@@ -223,7 +223,7 @@ app.delete("/api/records/:taskId", dbRoute(async (req, res, db) => {
 app.post("/api/resources", dbRoute(async (req, res, db) => {
   const gameId = integer(req.body.gameId, "ゲームID", 1);
   const currentAmount = integer(req.body.currentAmount, "現在値", 0, 999999);
-  const game = await db.execute("SELECT resource_max FROM games WHERE game_id = :gameId", { gameId });
+  const game = await db.execute("SELECT resource_max FROM v_games_catalog WHERE game_id = :gameId", { gameId });
   if (!game.rows.length) throw new InputError("ゲームが見つかりません。", 404);
   if (currentAmount > game.rows[0].RESOURCE_MAX) {
     throw new InputError("現在値は最大値以下にしてください。");
@@ -294,25 +294,14 @@ app.get("/api/stamina/analytics", dbRoute(async (req, res, db) => {
     " ORDER BY used_at DESC, use_id DESC FETCH FIRST 100 ROWS ONLY", binds
   );
 
-  // HoYoLAB自動観測値と、既存のOracle記録履歴を同じ画面で閲覧できる
+  // HoYoLAB観測とOracle手動記録は統合VIEWから参照する。
   const resources = await db.execute(
     "SELECT entry_id, game_id, game_name, current_amount, max_amount, source, observed_at_jst " +
-    "FROM (" +
-    " SELECT s.snapshot_id AS entry_id, s.game_id, g.game_name, " +
-    "s.current_amount, s.max_amount, 'HOYOLAB' AS source, s.observed_at AS observed_at, " +
-    "TO_CHAR(s.observed_at AT TIME ZONE '+09:00', 'YYYY-MM-DD HH24:MI') AS observed_at_jst " +
-    "FROM hoyo_resource_snapshots s JOIN games g ON g.game_id = s.game_id " +
-    "WHERE s.user_id = :userId " +
-    "UNION ALL " +
-    "SELECT r.resource_id AS entry_id, r.game_id, g.game_name, " +
-    "r.current_amount, r.max_amount, 'ORACLE' AS source, " +
-    "FROM_TZ(r.measured_at, SESSIONTIMEZONE) AS observed_at, " +
-    "TO_CHAR(FROM_TZ(r.measured_at, SESSIONTIMEZONE) AT TIME ZONE '+09:00', 'YYYY-MM-DD HH24:MI') AS observed_at_jst " +
-    "FROM resource_logs r JOIN games g ON g.game_id = r.game_id " +
-    "WHERE r.user_id = :userId" +
-    ") WHERE (:gameId = 0 OR game_id = :gameId) " +
+    "FROM v_resource_observation_history " +
+    "WHERE user_id = :userId AND (:gameId = 0 OR game_id = :gameId) " +
     "AND observed_at >= SYSTIMESTAMP - NUMTODSINTERVAL(:days, 'DAY') " +
-    "ORDER BY observed_at DESC, entry_id DESC FETCH FIRST 100 ROWS ONLY", binds
+    "ORDER BY observed_at DESC, entry_id DESC FETCH FIRST 100 ROWS ONLY",
+    binds
   );
   res.json({
     ok: true, filters: { gameId: binds.gameId, days: binds.days },
