@@ -24,8 +24,8 @@ let uses = 0;
 let commits = 0;
 const db = {
   async execute(sql, binds) {
-    if (sql.startsWith("SELECT game_id FROM games")) return { rows: [{ GAME_ID: 1 }] };
-    if (sql.includes("FROM hoyo_resource_snapshots WHERE user_id") && sql.startsWith("SELECT current_amount")) {
+    if (sql.startsWith("SELECT game_id FROM v_games_catalog")) return { rows: [{ GAME_ID: 1 }] };
+    if (sql.includes("FROM v_latest_hoyo_snapshot") && sql.startsWith("SELECT current_amount")) {
       return { rows: previous ? [{
         CURRENT_AMOUNT: previous.value, MAX_AMOUNT: previous.max, PREVIOUS_ISO: previous.at
       }] : [] };
@@ -37,6 +37,7 @@ const db = {
       inserted++;
     }
     if (sql.startsWith("INSERT INTO stamina_use_logs")) {
+      assert.match(sql, /FROM v_hoyo_snapshot_history/);
       assert.match(sql, /observed_at_key = :observedAtKey/);
       assert.match(binds.observedAtKey, /^\d{4}-\d\d-\d\dT/);
       assert.equal(binds.amount, 50);
@@ -64,4 +65,4 @@ assert.equal(inserted, 3);
 assert.equal(uses, 1);
 assert.equal(commits, 3);
 
-console.log("Stamina stats history: observation, no duplicates, decrease detection, input validation OK.");
+console.log("Stamina stats history: VIEW reads, observation, no duplicates, decrease detection, input validation OK.");
