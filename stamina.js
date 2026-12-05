@@ -38,14 +38,16 @@ export function checkManualTime(value, now = Date.now()) {
 export async function saveResourceObservations(db, observations, userId = 1) {
   let snapshots = 0, estimated = 0, skipped = 0;
   for (const item of observations) {
-    const game = await db.execute("SELECT game_id FROM games WHERE game_code = :code", { code: item.gameCode });
+    // 課題要件に合わせ、参照はVIEW経由にする。
+    const game = await db.execute(
+      "SELECT game_id FROM v_games_catalog WHERE game_code = :code",
+      { code: item.gameCode }
+    );
     if (!game.rows?.length) { skipped++; continue; }
     const gameId = game.rows[0].GAME_ID;
     const previous = await db.execute(
-      "SELECT current_amount, max_amount, " +
-      "TO_CHAR(observed_at,'YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM') AS PREVIOUS_ISO " +
-      "FROM hoyo_resource_snapshots WHERE user_id = :userId AND game_id = :gameId " +
-      "ORDER BY observed_at DESC, snapshot_id DESC FETCH FIRST 1 ROW ONLY",
+      "SELECT current_amount, max_amount, observed_at_iso AS previous_iso " +
+      "FROM v_latest_hoyo_snapshot WHERE user_id = :userId AND game_id = :gameId",
       { userId, gameId }
     );
     const prior = previous.rows?.[0] ?? null;
@@ -79,7 +81,7 @@ export async function saveResourceObservations(db, observations, userId = 1) {
         "INSERT INTO stamina_use_logs " +
         "(user_id, game_id, amount, used_at, source, note, snapshot_id) " +
         "SELECT :userId, :gameId, :amount, observed_at, 'ESTIMATED', :note, snapshot_id " +
-        "FROM hoyo_resource_snapshots WHERE user_id = :userId AND game_id = :gameId " +
+        "FROM v_hoyo_snapshot_history WHERE user_id = :userId AND game_id = :gameId " +
         "AND observed_at_key = :observedAtKey",
         {
           userId, gameId, amount: drop, observedAtKey,
