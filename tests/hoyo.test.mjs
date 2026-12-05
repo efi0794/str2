@@ -66,12 +66,15 @@ let merged = 0;
 let resourceInserts = 0;
 const mockDb = {
   async execute(sql, binds) {
-    if (sql.startsWith("SELECT game_id FROM games")) return { rows: [{ GAME_ID: binds.code === "hsr" ? 1 : 2 }] };
-    if (sql.startsWith("SELECT task_id, target_count FROM daily_tasks")) {
+    if (sql.startsWith("SELECT game_id FROM v_games_catalog")) {
+      return { rows: [{ GAME_ID: binds.code === "hsr" ? 1 : 2 }] };
+    }
+    if (sql.startsWith("SELECT task_id, target_count FROM v_active_task_catalog")) {
       const targets = { "デイリー訓練": 500, "デイリー依頼": 4, "追加報酬の受取": 1 };
       return { rows: [{ TASK_ID: 10, TARGET_COUNT: targets[binds.title] }] };
     }
     if (sql.startsWith("MERGE INTO task_records")) {
+      assert.match(sql, /FROM v_app_clock/);
       assert.ok(binds.taskId && binds.userId);
       assert.equal(binds.updateProgress, binds.insertProgress);
       merged++;
@@ -88,4 +91,4 @@ assert.equal(result.skipped, 0);
 assert.equal(merged, 3);
 assert.equal(resourceInserts, 2);
 assert.equal(committed, true);
-console.log("HoYoLAB cache, null safety, Oracle import mock tests OK.");
+console.log("HoYoLAB cache, null safety, VIEW-based Oracle import mock tests OK.");
